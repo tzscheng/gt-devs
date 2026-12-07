@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 
 gcc -W -Wall -O2 -o runner runner.c -lm
 
-# simulation build: no CAN bus, software motor model (for console / protocol checks)
+# simulation build: no CAN bus, software motor model (for protocol checks)
 #gcc -W -Wall -O2 -DRUNNER_SIM -o runner-sim runner.c -lm
 
 # motor/encoder check tool with a curses screen (talks to the hand over CAN directly)

@@ -19,7 +19,6 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 | `runner.c` | Hand Runner 소스 (단일 파일). CAN 송수신, 엔코더→관절각 변환, PD 제어, 궤적 생성, UDP 프로토콜 |
 | `runner` | 실물용 빌드 (SocketCAN 사용) |
 | `runner-sim` | 시뮬레이션 빌드 (`-DRUNNER_SIM`, `build.sh`의 주석 처리된 줄). CAN 없이 소프트웨어 모터 모델로 동작, 프로토콜/제어 루프 테스트용 |
-| `console` | curses 대화형 UDP 테스트 도구 (Python) |
 | `monitor.c` / `monitor` | 모터/엔코더 점검 및 영점 읽기 도구 (curses 화면, CAN 직접 사용) |
 | `manus/manus.cpp` / `manus/manus` | Manus 장갑 → runner teleoperation (아래 Manus 장갑 절) |
 | `manus/include/` / `manus/lib/` | Manus SDK 3.1.1 (헤더, `libManusSDK_Integrated.so` 약 112 MB). `manus`의 빌드와 실행에 쓴다. `.so`는 git에 올라가지 않으므로 폴더를 옮길 때 직접 복사한다 |
@@ -39,7 +38,6 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 
 - 빌드: `gcc`, ncurses 개발 패키지 (`monitor`용. Ubuntu: `sudo apt install build-essential libncurses-dev`)
 - `manus`: `g++`와 `manus/lib/libManusSDK_Integrated.so`가 필요하다. 새로 클론했다면 SDK 공유 라이브러리를 해당 경로에 복사한 뒤 `./manus/build.sh`를 실행한다. SDK가 쓰는 시스템 라이브러리는 `libusb-1.0`, `libudev`, `libz`, `libcap`이다 (Ubuntu 설치 명령은 `sudo apt install libusb-1.0-0 libudev1 zlib1g libcap2`).
-- `console`: `python3` (3.7 이상, 표준 라이브러리만 사용)
 - `can-up`: `ip` (iproute2), `sudo` 권한
 
 ## 실행
@@ -136,22 +134,6 @@ gcc -W -Wall -O2 -DRUNNER_SIM -o runner-sim runner.c -lm
 ./runner-sim L4 -p 10000           # CAN 없이 동작
 ```
 
-### console (대화형)
-
-```bash
-./console                      # 명령 포트 기본 10000 (-p 로 변경)
-./console L4 -p 10000          # 핸드가 여러 대일 때 목표/오차 행을 표시할 핸드
-./console -p 10000 -s 24001    # runner를 -s 24001 로 띄웠을 때
-```
-
-- 화면은 평상시 약 20 Hz(50 ms 간격)로 갱신된다. `Hz` 열은 최근 1초간 수신한 상태 패킷 수를 보여준다.
-- 위쪽에는 핸드별 현재각, 수신률, 마지막 패킷 이후 경과 시간이 표시된다. 1초 넘게 끊기면 `NO STATUS`가 표시된다.
-- 마지막 명령의 목표각(`target`)과 오차(`error`) 행.
-- 가운데: 송신/오류 로그. 아래: 입력줄 (위/아래 화살표로 이전 명령, 좌/우 화살표·Home·End로 커서를 옮겨 중간 수정, Delete·Backspace로 삭제).
-- `jointpos`는 보내기 전에 숫자 개수와 형식을 검사한다.
-- `exit` 또는 Ctrl-C는 console만 종료한다. runner까지 끝내려면 `quit`을 먼저 보낸다. `clear`는 로그 삭제.
-- 24000 포트를 점유하므로 사용자 프로그램과 동시에 쓰려면 runner와 console 모두 `-s`로 다른 포트를 지정한다.
-
 ### monitor (모터/엔코더 점검)
 
 관절 하나를 고정 duty로 구동하면서 전체 관절의 엔코더 raw 값과 관절각을 curses 화면으로 보여준다.
@@ -228,5 +210,5 @@ UDP 프로토콜, 궤적 생성, 제어 루프는 공용이다.
 
 1. 핸드를 zero 자세 근처에 두고 전원/CAN 연결 (PC 쪽 120Ω 종단 저항 필요).
 2. `./runner L4 -v`로 띄워 초기 관절각 출력이 0 근처인지 확인.
-3. `console`로 `zero` → `home` → 작은 `jointpos` 순으로 시험.
+3. `zero` → `home` → 작은 `jointpos` 순으로 명령을 보내 시험 (위 단발 명령 절).
 4. 필요하면 `h9_qmin_deg` / `h9_qmax_deg`, `kp`, `pose_ticks`를 조정.
