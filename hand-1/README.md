@@ -28,6 +28,7 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 | `build.sh` | `runner`, `monitor` 빌드 (`runner-sim`, `monitor-sim` 줄은 주석 처리) |
 | `manus/build.sh` | `manus` 빌드 (`manus-sim` 줄은 주석 처리) |
 | `can-up` | CAN 인터페이스 활성화 (`./can-up 0` → `can0`, 1 Mbps) |
+| `pytact/` | experimental (developer only) |
 
 ## 빌드
 
