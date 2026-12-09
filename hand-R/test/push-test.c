@@ -79,9 +79,35 @@ static void stop(int sig) {
     stopped = 1;
 }
 
+#define MAX_BOARD 5   /* the H12 boards: 0x10 0x20 0x30 0x40 0x50 */
+
+/* Adds the board CAN IDs of one argument ("20" or "20,30") to the list.
+   Always hex, with or without 0x: "20" and "0x20" are both 0x20. */
+static int add_boards(const char *arg, int *board, int *n) {
+    const char *p = arg;
+    for (;;) {
+        char *end;
+        long value = strtol(p, &end, 16);
+        if (end == p || (*end && *end != ',') ||
+            value < 0x10 || value > 0x50 || value % 0x10) {
+            fprintf(stderr, "Invalid board CAN ID (one of 10 20 30 40 50): %s\n", arg);
+            return -1;
+        }
+        for (int i = 0; i < *n; ++i) {
+            if (board[i] == (int)value) {
+                fprintf(stderr, "Board CAN ID given twice: 0x%lX\n", value);
+                return -1;
+            }
+        }
+        board[(*n)++] = (int)value;
+        if (!*end) return 0;
+        p = end + 1;
+    }
+}
+
 int main(int argc, char **argv) {
-    int ch = 0, opt, status = 0;
-    while ((opt = getopt(argc, argv, "c:h")) != -1) {
+    int ch = 0, board[MAX_BOARD], n_board = 0, opt, status = 0;
+    while ((opt = getopt(argc, argv, "b:c:h")) != -1) {
         if (opt == 'c') {
             char *end;
             long value = strtol(optarg, &end, 10);
@@ -90,13 +116,23 @@ int main(int argc, char **argv) {
                 return 1;
             }
             ch = (int)value;
+        } else if (opt == 'b') {
+            if (add_boards(optarg, board, &n_board) < 0) return 1;
         } else {
-            printf("Usage: %s [-c CAN_CHANNEL]\n"
+            printf("Usage: %s [-b BOARD_ID...] [-c CAN_CHANNEL]\n"
+                   "-b: board CAN IDs in hex, any of 10 20 30 40 50 (default 10)\n"
+                   "    several boards get the same duties: -b 20 30, -b 20,30 or -b 20 -b 30\n"
+                   "-c: CAN channel N of canN (default 0)\n"
                    "[ decrease both duties, ] increase both duties (motor 1: 0x1000, motor 2: 0x0800)\n"
                    "Space: neutral (0x8000), q/Ctrl+C: neutral and quit\n", argv[0]);
             return opt == 'h' ? 0 : 1;
         }
     }
+    /* "-b 20 30": getopt leaves the IDs after the first one as plain arguments. */
+    for (; optind < argc; ++optind) {
+        if (add_boards(argv[optind], board, &n_board) < 0) return 1;
+    }
+    if (!n_board) board[n_board++] = 0x10;
 
     struct termios saved, raw;
     if (tcgetattr(STDIN_FILENO, &saved) < 0) {
@@ -130,16 +166,18 @@ int main(int argc, char **argv) {
     }
 
     int duty[2] = {0x8000, 0x8000};
-    printf("%s, CAN ID 0x10, motors 1 and 2\n"
+    printf("%s, CAN ID", name);
+    for (int i = 0; i < n_board; ++i) printf(" 0x%X", board[i]);
+    printf(", motors 1 and 2 of each board\n"
            "[: decrease  ]: increase  Steps: motor 1=0x1000, motor 2=0x0800\n"
            "Space: neutral  q/Ctrl+C: quit\n"
-           "duty: 0x8000 0x8000\n", name);
+           "duty: 0x8000 0x8000\n");
     /* Refresh the command every 10 ms, while servicing keys and CAN replies. */
     while (!stopped) {
-        if (can_send_u16s(fd, 0x10, duty, 2) < 0) {
-            status = 1;
-            break;
+        for (int i = 0; i < n_board; ++i) {
+            if (can_send_u16s(fd, board[i], duty, 2) < 0) status = 1;
         }
+        if (status) break;
         struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
         int ready = poll(&input, 1, 10);
         if (ready < 0) {
@@ -173,7 +211,10 @@ int main(int argc, char **argv) {
     }
 
     duty[0] = duty[1] = 0x8000;
-    if (can_send_u16s(fd, 0x10, duty, 2) < 0) status = 1;
+    /* Every board is tried, so that one failure does not leave the others driven. */
+    for (int i = 0; i < n_board; ++i) {
+        if (can_send_u16s(fd, board[i], duty, 2) < 0) status = 1;
+    }
     usleep(10000);
     close(fd);
     if (tcsetattr(STDIN_FILENO, TCSANOW, &saved) < 0) {

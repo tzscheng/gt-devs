@@ -1,5 +1,5 @@
 /*
- * monitor.c -- h9 hand motor / encoder check tool with a curses screen
+ * drvchk.c -- h9 hand motor / encoder check tool with a curses screen
  *
  * Drives one motor at a fixed PWM duty and shows the raw encoders and the
  * joint angles of the whole hand on a curses screen. Used to check the
@@ -8,13 +8,13 @@
  * the same hand.
  *
  * Build:
- *   gcc -W -Wall -O2 -o monitor monitor.c -lncurses -lm
- *   gcc -W -Wall -O2 -DMONITOR_SIM -o monitor-sim monitor.c -lncurses -lm
+ *   gcc -W -Wall -O2 -o drvchk drvchk.c -lncurses -lm
+ *   gcc -W -Wall -O2 -DDRVCHK_SIM -o drvchk-sim drvchk.c -lncurses -lm
  *        (no hardware, software motor model; for trying the screen)
  *
  * Run:
- *   ./monitor <hand name> [-c <can ch>] [-f <conf file>]
- *   e.g.  ./monitor L2      or   ./monitor L2 -c 1
+ *   ./drvchk <hand name> [-c <can ch>] [-f <conf file>]
+ *   e.g.  ./drvchk L2      or   ./drvchk L2 -c 1
  *
  *   <hand name>  entry name in the configuration file (required; "-n <name>"
  *                is accepted too)
@@ -119,7 +119,7 @@ static void logmsg(const char *fmt, ...)
 /* ------------------------------------------------------------------------ */
 /* CAN (classic CAN, 16-bit big-endian payload words)                        */
 /* ------------------------------------------------------------------------ */
-#ifdef MONITOR_SIM
+#ifdef DRVCHK_SIM
 /* Simulation build: no CAN bus, each motor is a pure integrator whose encoder
  * advances in proportion to the PWM duty. Only for trying the screen. */
 static int can_fd = -1;
@@ -357,10 +357,10 @@ static void draw(double hz)
     getmaxyx(stdscr, H, W);
     erase();
 
-#ifdef MONITOR_SIM
-    put(y++, 0, A_REVERSE, 1, " monitor   hand %s (%c)   SIMULATION, no CAN bus ", name, type);
+#ifdef DRVCHK_SIM
+    put(y++, 0, A_REVERSE, 1, " drvchk    hand %s (%c)   SIMULATION, no CAN bus ", name, type);
 #else
-    put(y++, 0, A_REVERSE, 1, " monitor   hand %s (%c)   can%d   boards 0x%x 0x%x 0x%x ",
+    put(y++, 0, A_REVERSE, 1, " drvchk    hand %s (%c)   can%d   boards 0x%x 0x%x 0x%x ",
         name, type, can_ch, send_id[0], send_id[1], send_id[2]);
 #endif
 
@@ -501,7 +501,7 @@ int main(int argc, char *argv[])
 
     zero_duty();
     usleep(10000);
-#ifndef MONITOR_SIM
+#ifndef DRVCHK_SIM
     if (close(can_fd) < 0) perror("Close");
 #endif
 

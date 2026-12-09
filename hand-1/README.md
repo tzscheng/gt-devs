@@ -20,10 +20,10 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 | `runner.c` | Hand Runner 소스 (단일 파일). CAN 송수신, 엔코더→관절각 변환, PD 제어, 궤적 생성, UDP 프로토콜 |
 | `runner` | 실물용 빌드 (SocketCAN 사용) |
 | `runner-sim` | 시뮬레이션 빌드 (`-DRUNNER_SIM`, `build.sh`의 주석 처리된 줄). CAN 없이 소프트웨어 모터 모델로 동작, 프로토콜/제어 루프 테스트용 |
-| `console` | curses 대화형 UDP 테스트 도구 (Python) |
-| `monitor.c` / `monitor` | 모터/엔코더 점검 및 영점 읽기 도구 (curses 화면, CAN 직접 사용) |
+| `tester` | curses 대화형 UDP 테스트 도구 (Python). 기존 `console`의 이름을 바꾼 것 |
+| `drvchk.c` / `drvchk` | 모터/엔코더 점검 및 영점 읽기 도구 (curses 화면, CAN 직접 사용). 기존 `monitor.c` / `monitor`의 이름을 바꾼 것 |
 | `conf.txt` | 핸드별 설정 파일 |
-| `build.sh` | `runner`, `monitor` 빌드 (`runner-sim`, `monitor-sim` 줄은 주석 처리) |
+| `build.sh` | `runner`, `drvchk` 빌드 (`runner-sim`, `drvchk-sim` 줄은 주석 처리) |
 | `can-up` | CAN 인터페이스 활성화 (`./can-up 0` → `can0`, 1 Mbps) |
 | `pytact/` | experimental (developer only) |
 
@@ -35,8 +35,8 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 
 필요한 것 (Linux, SocketCAN):
 
-- 빌드: `gcc`, ncurses 개발 패키지 (`monitor`용. Ubuntu: `sudo apt install build-essential libncurses-dev`)
-- `console`: `python3` (3.7 이상, 표준 라이브러리만 사용)
+- 빌드: `gcc`, ncurses 개발 패키지 (`drvchk`용. Ubuntu: `sudo apt install build-essential libncurses-dev`)
+- `tester`: `python3` (3.7 이상, 표준 라이브러리만 사용)
 - `can-up`: `ip` (iproute2), `sudo` 권한
 
 ## 실행
@@ -104,13 +104,13 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 - **시작 상태**: 명령이 올 때까지 duty 0 (모터 free). 첫 명령부터 위치를 유지한다.
 - **엔코더 턴 카운트**: 12비트 단일회전 엔코더이므로 시작 시 "영점에서 모터 반바퀴 이내"가 되도록 턴 카운트를 초기화한다. 핸드가 영점 근처에서 시작한다는 전제.
 - **CAN 응답 확인**: 응답은 요청 ID + 1로 온다 (0x10 → 0x11, 0x20 → 0x21, 0x30 → 0x31, 0x40 → 0x41).
-  `runner`와 `monitor`는 그 ID의 프레임만 해당 요청의 엔코더 값으로 받고, 타임아웃(0.5초) 뒤 늦게 도착한 다른 요청의 응답은 버린다.
+  `runner`와 `drvchk`는 그 ID의 프레임만 해당 요청의 엔코더 값으로 받고, 타임아웃(0.5초) 뒤 늦게 도착한 다른 요청의 응답은 버린다.
 - **CAN 실패**: 교환이 실패하면 모터를 풀고(idle) 계속 재시도하며, 새 명령이 오면 다시 추종한다.
 - **종료**: `quit`, Ctrl-C, SIGTERM 모두 duty 0을 보낸 뒤 종료한다.
 
 ## conf.txt
 
-한 줄에 핸드 하나. `runner`와 `monitor`가 같은 파일을 읽는다.
+한 줄에 핸드 하나. `runner`와 `drvchk`가 같은 파일을 읽는다.
 
 ```
 이름  타입(L/R)  pulley0  pulley1  couple0  couple1  영점9개(엔코더 raw, 관절 순서)
@@ -120,7 +120,7 @@ L4    L          0.422    0.250    0.75     0.75     1056 847 987 1225 2181 1491
 - `pulley0`: 모터각 → 관절각 비율 (thumb1을 뺀 8개 관절). `pulley1`: thumb1(엄지 CMC)의 비율.
 - `couple0`: 같은 손가락의 앞 관절이 다음 관절에 더해지는 비율. `couple1`: thumb1이 thumb2, thumb3에 더해지는 비율.
 
-영점 값은 핸드를 zero 자세에 두고 `./monitor <이름>`의 `MAG` 행에서 읽은 엔코더 raw 값이다 (아래 monitor 절).
+영점 값은 핸드를 zero 자세에 두고 `./drvchk <이름>`의 `MAG` 행에서 읽은 엔코더 raw 값이다 (아래 drvchk 절).
 
 ## 테스트
 
@@ -133,12 +133,14 @@ gcc -W -Wall -O2 -DRUNNER_SIM -o runner-sim runner.c -lm
 ./runner-sim L4 -p 10000           # CAN 없이 동작
 ```
 
-### console (대화형)
+### tester (대화형)
+
+기존 `console`이다. 이름만 바뀌었고 사용법은 같다.
 
 ```bash
-./console                      # 명령 포트 기본 10000 (-p 로 변경)
-./console L4 -p 10000          # 핸드가 여러 대일 때 목표/오차 행을 표시할 핸드
-./console -p 10000 -s 24001    # runner를 -s 24001 로 띄웠을 때
+./tester                      # 명령 포트 기본 10000 (-p 로 변경)
+./tester L4 -p 10000          # 핸드가 여러 대일 때 목표/오차 행을 표시할 핸드
+./tester -p 10000 -s 24001    # runner를 -s 24001 로 띄웠을 때
 ```
 
 - 화면은 평상시 약 20 Hz(50 ms 간격)로 갱신된다. `Hz` 열은 최근 1초간 수신한 상태 패킷 수를 보여준다.
@@ -146,16 +148,18 @@ gcc -W -Wall -O2 -DRUNNER_SIM -o runner-sim runner.c -lm
 - 마지막 명령의 목표각(`target`)과 오차(`error`) 행.
 - 가운데: 송신/오류 로그. 아래: 입력줄 (위/아래 화살표로 이전 명령, 좌/우 화살표·Home·End로 커서를 옮겨 중간 수정, Delete·Backspace로 삭제).
 - `jointpos`는 보내기 전에 숫자 개수와 형식을 검사한다.
-- `exit` 또는 Ctrl-C는 console만 종료한다. runner까지 끝내려면 `quit`을 먼저 보낸다. `clear`는 로그 삭제.
-- 24000 포트를 점유하므로 사용자 프로그램과 동시에 쓰려면 runner와 console 모두 `-s`로 다른 포트를 지정한다.
+- `exit` 또는 Ctrl-C는 tester만 종료한다. runner까지 끝내려면 `quit`을 먼저 보낸다. `clear`는 로그 삭제.
+- 24000 포트를 점유하므로 사용자 프로그램과 동시에 쓰려면 runner와 tester 모두 `-s`로 다른 포트를 지정한다.
 
-### monitor (모터/엔코더 점검)
+### drvchk (모터/엔코더 점검)
+
+기존 `monitor`다. 이름만 바뀌었고 사용법은 같다. 시뮬레이션 빌드도 `monitor-sim`(`-DMONITOR_SIM`)에서 `drvchk-sim`(`-DDRVCHK_SIM`)으로 바뀌었다.
 
 관절 하나를 고정 duty로 구동하면서 전체 관절의 엔코더 raw 값과 관절각을 curses 화면으로 보여준다.
 CAN을 직접 쓰므로 **같은 핸드의 runner와 동시에 실행하지 않는다.**
 
 ```bash
-./monitor L4                       # ./monitor L4 -c 1 -f conf.txt, -n L4 로 줘도 된다
+./drvchk L4                       # ./drvchk L4 -c 1 -f conf.txt, -n L4 로 줘도 된다
 ```
 
 | 키 | 동작 |
@@ -169,7 +173,7 @@ CAN을 직접 쓰므로 **같은 핸드의 runner와 동시에 실행하지 않�
 - zero 자세에서 읽은 `MAG` 행이 `conf.txt`의 영점 9개다.
 - 사용 방법(키)은 화면 위쪽에 항상 표시된다.
 - CAN 응답이 없으면 화면에 `CAN ERROR`와 원인을 표시하고 마지막 값을 유지한 채 계속 시도한다. 버린 프레임 수는 `stray frames dropped`로 표시된다.
-- 하드웨어 없이 화면만 볼 때는 `build.sh`의 `monitor-sim` 줄(`-DMONITOR_SIM`)로 빌드한다.
+- 하드웨어 없이 화면만 볼 때는 `build.sh`의 `drvchk-sim` 줄(`-DDRVCHK_SIM`)로 빌드한다.
 
 ### 단발 명령 (bash)
 
@@ -215,5 +219,5 @@ UDP 프로토콜, 궤적 생성, 제어 루프는 공용이다.
 
 1. 핸드를 zero 자세 근처에 두고 전원/CAN 연결 (PC 쪽 120Ω 종단 저항 필요).
 2. `./runner L4 -v`로 띄워 초기 관절각 출력이 0 근처인지 확인.
-3. `console`로 `zero` → `home` → 작은 `jointpos` 순으로 시험.
+3. `tester`로 `zero` → `home` → 작은 `jointpos` 순으로 시험.
 4. 필요하면 `h9_qmin_deg` / `h9_qmax_deg`, `kp`, `pose_ticks`를 조정.

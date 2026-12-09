@@ -13,7 +13,7 @@ H12는 Robotis X330 두 개와 CAN-FD 모터 열 개로 구성된 12자유도 �
 | [build.sh](build.sh) | `drvchk`, `runner` 빌드 |
 | `latency.sh`, `usermod.sh` | USB serial latency와 dialout 권한 설정 보조 스크립트 |
 | `pytact/` | 예전 Python(tact) 기반 실행 경로(`run-h12`, `h12.py`, `eio.c` → `eio.so`, `h12-left.yaml`, `h12-right.yaml`). 자체 `build.sh`로 빌드하며 최상위 `build.sh`에는 포함되지 않음 |
-| `test/` | `push-test.c` → `push-test`: CAN ID `0x10` 보드의 모터 2개에 키보드로 PWM을 가하는 시험 프로그램. 자체 `build.sh`로 빌드 |
+| `test/` | `push-test.c` → `push-test`: 보드 하나의 모터 2개에 키보드로 PWM을 가하는 시험 프로그램. `-b`로 보드 CAN ID를 16진수로 고른다(`10 20 30 40 50` 중에서, 기본 `10`, 예: `-b 20`). 여러 개를 주면(`-b 20 30`) 그 보드들에 같은 duty를 동시에 가한다. 자체 `build.sh`로 빌드 |
 | `test/plot-log` | `runner`의 jointpos 로그(CSV)를 읽어 12관절의 목표/실제 위치와 실제 속도를 PNG 한 장으로 그리는 Python 스크립트 (`uv` 필요) |
 
 실행 경로는 다음과 같다.

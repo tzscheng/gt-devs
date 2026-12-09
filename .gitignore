@@ -5,9 +5,8 @@ __pycache__/
 *.elf
 *.map
 /hand-1/runner
-/hand-1/monitor
+/hand-1/drvchk
 /hand-1/*-sim
-/hand-1/log.txt
 /hand-2/Debug/
 /hand-2/Release/
 /hand-1/pytact/old/check
