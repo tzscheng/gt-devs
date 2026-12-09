@@ -1,0 +1,14 @@
+[project]
+name = "h12"
+version = "0.1.0"
+description = "12-DoF robot hand"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.4.4",
+    "pytact>=0.1.2",
+    "pyzmq>=27.1.0",
+]
+
+[tool.uv]
+package = false

@@ -37,7 +37,7 @@ class Controller:
         
     def msgproc(self, w):
         if w[0] in ['zero', 'home', 'test']: self.shift(w[0])
-        elif w[0] in ['joint', 'xmanus']: self.v = np.array(w[1:], dtype=float); self.shift(w[0])
+        elif w[0] == 'jointpos': self.v = np.deg2rad(np.array(w[1:], dtype=float)); self.shift(w[0])   #jointpos arrives in degrees
         elif w[0] == 'mcheck': self.v = int(w[1]); self.shift(w[0])
         
     def update(self, y):
@@ -69,7 +69,7 @@ class Controller:
         #    tau = self.pid.update(q_d, q, qd)
             
         #for data glove streaming
-        elif self.s == 'joint': #'xmanus':
+        elif self.s == 'jointpos':
             tau = self.pid.update(self.v, q, qd)
             
         elif self.s == 'mcheck':

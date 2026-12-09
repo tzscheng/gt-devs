@@ -1,0 +1,142 @@
+#!/usr/bin/env -S uv run --script
+# -*- mode: python -*-
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["matplotlib"]
+# ///
+"""Plot a runner jointpos log (runner-YYYYMMDD-HHMMSS.csv).
+
+For every joint: target vs actual position (left column) and actual velocity
+(right column), all 12 joints in one PNG.
+
+    ./plot-log                      # newest runner-*.csv in hand-R/test/, ./ or hand-R/
+    ./plot-log ../runner-xxx.csv    # a given log
+    ./plot-log log.csv -o out.png   # choose the output file
+    ./plot-log log.csv --sharey     # same y range for all joints
+
+The log holds positions only (degrees). The velocity is the logged actual
+position differentiated over time, so it is the average over one log interval
+(about 33 ms at 30 Hz), not the 2 ms velocity the runner uses for control.
+"""
+import argparse
+import csv
+import glob
+import os
+import sys
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import numpy as np
+
+JOINTS = ['thumb1', 'thumb2', 'thumb3', 'thumb4', 'index1', 'index2',
+          'middle1', 'middle2', 'ring1', 'ring2', 'little1', 'little2']
+N = len(JOINTS)
+
+C_TARGET, C_ACTUAL = '#257de0', '#f47230'
+INK, INK2, GRID, AXIS = '#191919', '#666666', '#e6e6e6', '#c2c2c2'
+
+
+def newest_log():
+    here = os.path.dirname(os.path.realpath(__file__))
+    # runner writes its logs next to this script (hand-R/test/); older ones are in hand-R/
+    files = (glob.glob(os.path.join(here, 'runner-*.csv')) + glob.glob('runner-*.csv')
+             + glob.glob(os.path.join(here, '..', 'runner-*.csv')))
+    return os.path.normpath(max(files, key=os.path.getmtime)) if files else None
+
+
+def load(path):
+    """Returns t[n], cmd[n,12], q[n,12]; an empty cell becomes NaN."""
+    try:
+        with open(path, newline='') as f:
+            rows = list(csv.DictReader(f))
+    except OSError as e:
+        sys.exit('%s: %s' % (path, e.strerror))
+    if not rows:
+        sys.exit('%s: no data rows' % path)
+    need = ['time'] + ['cmd%d' % i for i in range(N)] + ['q%d' % i for i in range(N)]
+    missing = [k for k in need if k not in rows[0]]
+    if missing:
+        sys.exit('%s: missing columns: %s' % (path, ' '.join(missing)))
+
+    def num(s):
+        return float(s) if s not in (None, '') else float('nan')
+
+    t = np.array([num(r['time']) for r in rows])
+    cmd = np.array([[num(r['cmd%d' % i]) for i in range(N)] for r in rows])
+    q = np.array([[num(r['q%d' % i]) for i in range(N)] for r in rows])
+    return t, cmd, q
+
+
+def velocity(t, x):
+    """d(x)/dt per column [deg/s]; NaN where it cannot be computed."""
+    v = np.full_like(x, np.nan)
+    if len(t) >= 2 and np.all(np.diff(t) > 0):
+        v = np.gradient(x, t, axis=0)
+    return v
+
+
+def style(ax):
+    ax.grid(True, color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+    for s in ('top', 'right'):
+        ax.spines[s].set_visible(False)
+    for s in ('left', 'bottom'):
+        ax.spines[s].set_color(AXIS)
+    ax.tick_params(colors=INK2, labelsize=9)
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Plot target/actual position and actual velocity of all joints from a runner CSV log.')
+    ap.add_argument('csv', nargs='?', help='log file (default: newest runner-*.csv in hand-R/test/, ./ or hand-R/)')
+    ap.add_argument('-o', '--out', help='output PNG (default: <log name>-plot.png next to the log)')
+    ap.add_argument('--sharey', action='store_true', help='use the same y range for all joints in a column')
+    arg = ap.parse_args()
+
+    path = arg.csv or newest_log()
+    if not path:
+        sys.exit('no runner-*.csv found; give the log file as an argument')
+    out = arg.out or os.path.splitext(path)[0] + '-plot.png'
+
+    t, cmd, q = load(path)
+    vel = velocity(t, q)
+
+    fig, axes = plt.subplots(N, 2, figsize=(15, 2.1*N), dpi=130, sharex=True,
+                             sharey='col' if arg.sharey else False, squeeze=False)
+    for j in range(N):
+        ap_, av = axes[j]
+        ap_.plot(t, cmd[:, j], color=C_TARGET, lw=1.6, label='Target')
+        ap_.plot(t, q[:, j], color=C_ACTUAL, lw=1.6, label='Actual')
+        ap_.set_ylabel('%d %s\n[deg]' % (j, JOINTS[j]), color=INK, fontsize=10)
+        style(ap_)
+
+        av.axhline(0, color=AXIS, lw=1)
+        av.plot(t, vel[:, j], color=C_ACTUAL, lw=1.4)
+        av.set_ylabel('[deg/s]', color=INK2, fontsize=9)
+        style(av)
+
+    axes[0][0].set_title('Position: target vs actual', loc='left', color=INK, fontsize=12)
+    axes[0][1].set_title('Actual velocity', loc='left', color=INK, fontsize=12)
+    axes[0][0].legend(frameon=False, labelcolor=INK, loc='upper right', ncol=2, fontsize=9)
+    for ax in axes[-1]:
+        ax.set_xlabel('Time since first command [s]', color=INK2)
+        ax.set_xlim(t[0], t[-1] if t[-1] > t[0] else t[0] + 1)
+    fig.suptitle(os.path.basename(path), x=0.01, ha='left', color=INK, fontsize=14)
+    fig.tight_layout(rect=(0, 0, 1, 0.985))
+    fig.savefig(out)
+
+    print('%s: %d rows, %.2f s' % (path, len(t), t[-1] - t[0]))
+    print('%-11s %12s %12s %14s' % ('joint', 'mean|err|', 'max|err|', 'max|velocity|'))
+    err = np.abs(cmd - q)
+    for j in range(N):
+        def stat(a, f):
+            a = a[~np.isnan(a)]
+            return '%.2f' % f(a) if len(a) else '-'
+        print('%2d %-8s %12s %12s %14s' % (j, JOINTS[j], stat(err[:, j], np.mean), stat(err[:, j], np.max),
+                                           stat(np.abs(vel[:, j]), np.max)))
+    print('(position [deg], velocity [deg/s])')
+    print('wrote %s' % out)
+
+
+if __name__ == '__main__':
+    main()

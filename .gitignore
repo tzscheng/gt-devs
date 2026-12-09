@@ -6,14 +6,13 @@ __pycache__/
 *.map
 /hand-1/runner
 /hand-1/monitor
-/hand-1/manus/manus
-/hand-1/manus/manus-sim
-/hand-1/manus/log.txt
 /hand-1/*-sim
 /hand-1/log.txt
 /hand-2/Debug/
 /hand-2/Release/
 /hand-1/pytact/old/check
 /hand-R/runner
+/hand-R/test/runner-*.csv
+/hand-R/test/runner-*.png
 /hand-R/drvchk
 /hand-R/test/push-test

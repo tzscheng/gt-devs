@@ -11,6 +11,7 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 ```
 
 이 폴더는 **단독으로 동작한다.** 폴더 밖의 코드나 파일을 참조하지 않으므로 폴더만 복사해서 쓰면 된다.
+단, Manus 장갑 teleoperation은 이 폴더에 들어 있지 않고 외부 프로그램 `manus-out`을 쓴다 (아래 Manus 장갑 절).
 
 ## 파일
 
@@ -21,12 +22,8 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 | `runner-sim` | 시뮬레이션 빌드 (`-DRUNNER_SIM`, `build.sh`의 주석 처리된 줄). CAN 없이 소프트웨어 모터 모델로 동작, 프로토콜/제어 루프 테스트용 |
 | `console` | curses 대화형 UDP 테스트 도구 (Python) |
 | `monitor.c` / `monitor` | 모터/엔코더 점검 및 영점 읽기 도구 (curses 화면, CAN 직접 사용) |
-| `manus/manus.cpp` / `manus/manus` | Manus 장갑 → runner teleoperation (아래 Manus 장갑 절) |
-| `manus/include/` / `manus/lib/` | Manus SDK 3.1.1 (헤더, `libManusSDK_Integrated.so` 약 112 MB). `manus`의 빌드와 실행에 쓴다. `.so`는 git에 올라가지 않으므로 폴더를 옮길 때 직접 복사한다 |
-| `calib/` | Manus 장갑 보정 파일(`.mcal`)을 사용할 때 직접 준비하는 폴더 |
 | `conf.txt` | 핸드별 설정 파일 |
 | `build.sh` | `runner`, `monitor` 빌드 (`runner-sim`, `monitor-sim` 줄은 주석 처리) |
-| `manus/build.sh` | `manus` 빌드 (`manus-sim` 줄은 주석 처리) |
 | `can-up` | CAN 인터페이스 활성화 (`./can-up 0` → `can0`, 1 Mbps) |
 | `pytact/` | experimental (developer only) |
 
@@ -39,7 +36,6 @@ runner가 CAN 버스, PWM duty 제어 루프, 설정 파일(`conf.txt`)을 담�
 필요한 것 (Linux, SocketCAN):
 
 - 빌드: `gcc`, ncurses 개발 패키지 (`monitor`용. Ubuntu: `sudo apt install build-essential libncurses-dev`)
-- `manus`: `g++`와 `manus/lib/libManusSDK_Integrated.so`가 필요하다. 새로 클론했다면 SDK 공유 라이브러리를 해당 경로에 복사한 뒤 `./manus/build.sh`를 실행한다. SDK가 쓰는 시스템 라이브러리는 `libusb-1.0`, `libudev`, `libz`, `libcap`이다 (Ubuntu 설치 명령은 `sudo apt install libusb-1.0-0 libudev1 zlib1g libcap2`).
 - `console`: `python3` (3.7 이상, 표준 라이브러리만 사용)
 - `can-up`: `ip` (iproute2), `sudo` 권한
 
@@ -186,38 +182,28 @@ printf 'quit' > /dev/udp/127.0.0.1/10000
 
 ## Manus 장갑 teleoperation
 
-`manus`는 Manus 장갑의 관절각을 h9 관절 9개로 바꿔 runner에 `jointpos` 명령으로 보낸다 (30 Hz).
-왼손과 오른손의 명령은 각각 UDP `10000`, `10001`로 보낸다. 양손 예제는 위와 같이 별도 CAN 버스 두 개를 사용한다.
+이 폴더에 있던 전용 프로그램 `manus/`는 삭제했다 (git 기록에 남아 있다). 대신
+`/home/ubuntu/distro/dev/manus/manus-out`을 쓴다. `-g0`이 장갑 관절각을 h9 관절 9개로
+바꾸고, `-u<포트>`가 runner의 명령 포트로 `jointpos` 명령(도 단위)을 보낸다 (30 Hz).
 
 ```
-장갑 --(Manus SDK)--> manus --(UDP jointpos)--> runner --(CAN)--> 핸드
+장갑 --(Manus SDK)--> manus-out -g0 -u<포트> --(UDP jointpos)--> runner --(CAN)--> 핸드
 ```
 
 ```bash
 ./runner L4 -p 10000 -c 0 &
-./runner R4 -p 10001 -c 1 &
-./manus/build.sh
-./manus/manus                     # 왼손 -> 10000, 오른손 -> 10001
-./manus/manus -r 0                # 왼손만 (0 = 그 쪽은 보내지 않음)
-./manus/manus -v                  # 핸드 목표 관절각 출력
+cd /home/ubuntu/distro/dev/manus   # manus-out은 calib/를 실행한 폴더 기준으로 찾는다
+./manus-out -g0 -u10000
 ```
 
-| 옵션 | 설명 | 기본값 |
-| --- | --- | --- |
-| `-l` | 왼손 runner의 명령 포트 (0 = 보내지 않음) | `10000` |
-| `-r` | 오른손 runner의 명령 포트 (0 = 보내지 않음) | `10001` |
-| `-a` | runner의 IP 주소 | `127.0.0.1` |
-| `-d` | 지정한 폴더에서 장갑 calibration 파일 읽기 | 읽지 않음 |
-| `-v` | 핸드에 보내는 `jointpos` 목표 관절각 9개를 도(°) 단위로 초당 30회 출력 | |
-
+- **`-u` 뒤에 포트를 반드시 준다.** 생략하면 1234로 보내므로 runner(기본 10000)에 닿지 않는다. `127.0.0.1`로만 보낸다.
+- **한 손만 지원한다.** 장갑이 하나만 연결되면 그 장갑을, 양손이 모두 연결되면 왼손 장갑만 보낸다.
+  양손 핸드를 동시에 장갑으로 움직이는 구성은 지원하지 않는다.
 - **시작**: 장갑 데이터가 들어오는 즉시 장갑 자세를 그대로 보낸다. 시작 동작이 따로 없으므로 첫 명령에서 핸드가 장갑 자세로 빠르게 움직인다.
-- **장갑 데이터가 끊기면** (1초 이상) 아무것도 보내지 않고, runner는 마지막 자세를 유지한다. 다시 들어오면 바로 장갑 자세를 따라간다.
-- **종료** (Ctrl-C): 더 보내지 않으며 핸드는 마지막 자세를 유지한다. 되돌리거나 끝내려면 runner에 `zero` / `quit`을 보낸다.
-- **Manus SDK**: `manus/include/` / `manus/lib/`에 들어 있어 따로 설치할 필요가 없다. `manus`는 자기 옆의 `lib/`에서 라이브러리를 찾으므로 어느 폴더에서 실행해도 된다. 새 PC에서는 Manus 동글의 USB 권한(udev)과 라이선스가 따로 필요하다.
-- SDK가 실행한 폴더에 빈 `log.txt`를 만든다. 지워도 된다.
-- **calibration**: 기본 실행에서는 SDK 기본값을 사용한다. 보정 파일을 쓰려면 `hand-1/calib/`를 만들어 해당 장갑의 `.mcal` 파일을 넣고, `hand-1/`에서 `./manus/manus -d calib`로 실행한다. `-d`의 상대 경로는 실행한 디렉터리 기준이다. 파일 이름은 `manus/manus.cpp`의 `kLeftCalib` / `kRightCalib`에 고정되어 있다. 장갑을 끼는 사람이 바뀌면 그 사람의 `.mcal`로 바꾼다.
-- **retarget 값** (장갑 관절 → h9 관절의 gain, offset)은 `manus/manus.cpp`의 `RetargetH9` 표에 있다.
-- 장갑 없이 시험할 때는 `manus/build.sh`의 `manus-sim` 줄(`-DMANUS_SIM`)로 빌드한다. 손을 4초 주기로 쥐었다 펴는 가상 데이터를 보내므로 `runner-sim`과 함께 쓸 수 있다.
+- **종료** (Ctrl-C): `manus-out`이 마지막으로 `quit`을 보내므로 runner도 함께 종료한다 (duty 0을 보낸 뒤 종료).
+- **calibration**: `manus-out`이 자기 폴더의 `calib/`에서 `.mcal` 파일을 읽는다. 파일 이름은 `manus-out.cpp`에 고정되어 있다.
+- **retarget 값** (장갑 관절 → h9 관절의 gain, offset)은 `/home/ubuntu/distro/dev/manus/retarget.h`의 `RetargetSide_h9`에 있다. 삭제한 `manus/`의 값과 같다.
+- 빌드, 옵션, 출력 형식 등 자세한 내용은 `/home/ubuntu/distro/dev/manus/README.md`를 본다.
 
 ## 다른 핸드 추가
 
