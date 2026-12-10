@@ -29,7 +29,9 @@
 #define N_PULSES_PER_REV 120000 //25600  //256*100
 #define N_DRIVER 5
 #define DT 0.002
-#define CAN_DUTY_LIMIT 0.8   // CAN motors: cut the normalized PWM duty at +-80% of full scale
+#define CAN_DUTY_LIMIT 0.9   // CAN motors: cut the normalized PWM duty at +-80% of full scale
+#define CAN_KP 1.8           // CAN motors (motor 3-12): P gain [duty/rad]
+#define CAN_KD 0.02          // CAN motors (motor 3-12): D gain [duty/(rad/s)]
 
 //X330 address
 #define ADDR_OPERATING_MODE         11
@@ -466,8 +468,8 @@ static void hw_finish(void){
 // The first two joints are X330; the remaining ten are CAN joints.
 //static double kp[N_JOINT] = {1.0, 1.0, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6};
 //static double kd[N_JOINT] = {0.02, 0.02, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01};
-static double kp[N_JOINT] = {1.0, 1.0,    1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8};
-static double kd[N_JOINT] = {0.02, 0.02,    0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02};
+static double kp[N_JOINT] = {1.0, 1.0,    CAN_KP, CAN_KP, CAN_KP, CAN_KP, CAN_KP, CAN_KP, CAN_KP, CAN_KP, CAN_KP, CAN_KP};
+static double kd[N_JOINT] = {0.02, 0.02,    CAN_KD, CAN_KD, CAN_KD, CAN_KD, CAN_KD, CAN_KD, CAN_KD, CAN_KD, CAN_KD, CAN_KD};
 
 
 
